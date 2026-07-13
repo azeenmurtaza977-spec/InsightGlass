@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InsightGlass · Focus &amp; Posture Monitor</title>
+<style>
+  :root{
+    --bg: #07090c;
+    --panel: rgba(255,255,255,0.03);
+    --ink: #e7ede9;
+    --ink-dim: #8b9691;
+    --accent: #6fd6bd;
+    --accent-dim: rgba(111,214,189,0.32);
+    --warn: #e0a45c;
+    --bad: #d97a6a;
+    --line: rgba(231,237,233,0.10);
+  }
+  *{ box-sizing: border-box; }
+  html, body{
+    margin:0; padding:0; width:100%; height:100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  .topbar{
+    position: fixed; top:0; left:0; right:0; z-index: 5;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding: 30px 40px 0;
+  }
+  .eyebrow{
+    font-size: 10.5px; letter-spacing: 0.28em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 6px 1px; font-weight: 500;
+  }
+  h1.title{
+    margin: 0;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-weight: 400; font-style: italic; font-size: 28px;
+    letter-spacing: 0.01em; color: var(--ink);
+  }
+  .title-sub{ margin: 6px 1px 0; font-size: 12px; color: var(--ink-dim); max-width: 340px; line-height: 1.55; }
+
+  .top-right{ display:flex; align-items:center; gap:10px; }
+  .status-pill{
+    display:flex; align-items:center; gap:8px;
+    font-size: 11px; letter-spacing: 0.04em; color: var(--ink-dim);
+    border: 1px solid var(--line); padding: 8px 14px; border-radius: 999px;
+    background: rgba(255,255,255,0.02); white-space: nowrap;
+  }
+  .status-dot{ width: 6px; height:6px; border-radius:50%; background: #4c554f; transition: background .25s ease, box-shadow .25s ease; flex-shrink:0; }
+  .status-dot.live{ background: var(--accent); box-shadow: 0 0 8px var(--accent-dim); }
+
+  button.pill-btn{
+    font-size: 11px; letter-spacing: 0.05em; color: var(--ink);
+    background: rgba(255,255,255,0.03); border: 1px solid var(--line);
+    padding: 9px 16px; border-radius: 999px; cursor: pointer;
+    transition: border-color .2s ease, background .2s ease, color .2s ease;
+    font-family: inherit; white-space: nowrap;
+  }
+  button.pill-btn:hover{ border-color: var(--accent-dim); color: var(--accent); }
+  button.pill-btn.active{ background: var(--accent); color: #06231b; border-color: var(--accent); }
+
+  .dashboard{
+    position: fixed; inset: 0;
+    display:grid; grid-template-columns: 1.35fr 1fr; gap: 22px;
+    padding: 118px 40px 30px;
+  }
+
+  .video-panel{
+    position: relative; border-radius: 16px; overflow:hidden;
+    border: 1px solid var(--line); background:#000;
+  }
+  .video-panel video, .video-panel canvas{
+    position:absolute; inset:0; width:100%; height:100%; object-fit: cover;
+    transform: scaleX(-1);
+  }
+  .video-caption{
+    position:absolute; left:0; right:0; bottom:0; z-index: 2;
+    padding: 14px 18px;
+    background: linear-gradient(to top, rgba(0,0,0,0.75), rgba(0,0,0,0));
+    display:flex; gap: 18px; align-items:center;
+    font-size: 12px;
+  }
+  .cap-item{ display:flex; align-items:center; gap:7px; color: var(--ink-dim); }
+  .cap-dot{ width:7px; height:7px; border-radius:50%; background:#4c554f; }
+  .cap-dot.ok{ background: var(--accent); }
+  .cap-dot.warn{ background: var(--warn); }
+  .cap-item.on{ color: var(--ink); }
+
+  .placeholder{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:14px; color: var(--ink-dim); font-size:13px; z-index:1; text-align:center; padding: 30px;
+  }
+
+  .right-col{ display:flex; flex-direction:column; gap:16px; overflow-y:auto; padding-right: 4px; }
+  .card{
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px;
+  }
+  .card .card-title{ font-size: 10.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 14px; }
+
+  .gauge-card{ display:flex; align-items:center; gap:20px; }
+  .gauge-wrap{ position:relative; width:120px; height:120px; flex-shrink:0; }
+  .gauge-wrap canvas{ position:absolute; inset:0; }
+  .gauge-num{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-family: Georgia, serif; font-style: italic; font-size: 27px; color: var(--ink);
+  }
+  .gauge-side{ flex:1; }
+  .gauge-label{ font-size: 12px; color: var(--ink-dim); margin-bottom: 10px; }
+  .sparkline{ width:100%; height:40px; display:block; }
+
+  .stat-row{ display:grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .stat-card .num{ font-family: Georgia, serif; font-style: italic; font-size: 30px; color: var(--ink); }
+  .stat-card .lbl{ font-size: 11px; color: var(--ink-dim); margin-top: 4px; }
+
+  .audio-note{ font-size: 10.5px; color: var(--ink-dim); opacity: 0.75; line-height:1.5; margin: -8px 0 14px; }
+  .audio-log{ max-height: 210px; overflow-y: auto; display:flex; flex-direction:column; gap: 9px; }
+  .audio-log::-webkit-scrollbar{ width:5px; }
+  .audio-log::-webkit-scrollbar-thumb{ background: var(--line); border-radius:4px; }
+  .log-row{ display:flex; align-items:center; gap:10px; font-size: 12px; color: var(--ink-dim); }
+  .log-dot{ width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .log-row .log-label{ color: var(--ink); flex:1; }
+  .log-row .log-time{ font-size: 10.5px; opacity: 0.6; }
+  .log-empty{ font-size: 12px; color: var(--ink-dim); opacity:0.6; padding: 8px 0; }
+
+  .permission{
+    position: fixed; inset:0; z-index: 10; display:flex; align-items:center; justify-content:center;
+    background: var(--bg); text-align:center;
+  }
+  .permission.hidden{ display:none; }
+  .permission-inner{ max-width: 420px; padding: 20px; }
+  .permission-inner h2{ font-family: Georgia, serif; font-style: italic; font-weight: 400; font-size: 24px; margin: 0 0 12px; }
+  .permission-inner p{ color: var(--ink-dim); font-size: 13px; line-height: 1.65; margin: 0 0 14px; }
+  .permission-inner .fine-print{ font-size: 11px; opacity:0.7; margin-bottom: 22px; }
+  .permission-inner button{
+    font-family: inherit; font-size: 12px; letter-spacing: 0.05em;
+    background: var(--accent); color: #06231b; border:none;
+    padding: 12px 26px; border-radius: 999px; cursor: pointer;
+  }
+  .permission-inner .err{ color: var(--bad); font-size: 12px; margin-top: 14px; min-height: 16px; }
+
+  .welcome{
+    position: fixed; inset:0; z-index: 20; display:flex; align-items:center; justify-content:center;
+    background: radial-gradient(ellipse at 50% 30%, #0d1512 0%, #07090c 70%); text-align:center;
+  }
+  .welcome.hidden{ display:none; }
+  .welcome-inner{ max-width: 480px; padding: 20px; }
+  .welcome-eyebrow{ font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
+  .welcome-inner h1{
+    font-family: Georgia, serif; font-style: italic; font-weight: 400;
+    font-size: 42px; margin: 0 0 16px; color: var(--ink);
+  }
+  .welcome-inner p{ color: var(--ink-dim); font-size: 14px; line-height: 1.7; margin: 0 0 10px; }
+  .welcome-features{ display:flex; justify-content:center; gap: 22px; margin: 26px 0 32px; flex-wrap: wrap; }
+  .welcome-feature{ font-size: 11px; color: var(--ink-dim); display:flex; align-items:center; gap:7px; }
+  .welcome-feature .dot{ width:6px; height:6px; border-radius:50%; background: var(--accent); }
+  .welcome-inner button{
+    font-family: inherit; font-size: 12.5px; letter-spacing: 0.05em;
+    background: var(--accent); color: #06231b; border:none;
+    padding: 13px 30px; border-radius: 999px; cursor: pointer;
+  }
+  .welcome-note{ font-size: 10.5px; opacity: 0.6; margin-top: 18px; }
+
+  /* ---------- Light theme override ---------- */
+  html[data-theme="light"]{
+    --bg: #f4f6f4;
+    --panel: rgba(0,0,0,0.03);
+    --ink: #1a201d;
+    --ink-dim: #5c655f;
+    --line: rgba(20,25,22,0.12);
+  }
+  html[data-theme="light"] .permission{ background: var(--bg); }
+  html[data-theme="light"] .welcome{ background: radial-gradient(ellipse at 50% 30%, #eef2ee 0%, #f4f6f4 70%); }
+
+  /* ---------- Settings drawer ---------- */
+  .settings-overlay{
+    position: fixed; inset:0; z-index: 30;
+    background: rgba(0,0,0,0.5);
+    display:none;
+  }
+  .settings-overlay.show{ display:block; }
+  .settings-drawer{
+    position: fixed; top:0; right:0; bottom:0; z-index: 31;
+    width: min(380px, 90vw);
+    background: var(--bg);
+    border-left: 1px solid var(--line);
+    padding: 28px 26px;
+    overflow-y: auto;
+    transform: translateX(100%);
+    transition: transform .3s ease;
+  }
+  .settings-overlay.show .settings-drawer{ transform: translateX(0); }
+  .settings-drawer h3{
+    font-family: Georgia, serif; font-style: italic; font-weight: 400;
+    font-size: 22px; margin: 0 0 4px;
+  }
+  .settings-close{
+    position: absolute; top: 26px; right: 24px;
+    background: none; border: none; color: var(--ink-dim);
+    font-size: 20px; cursor: pointer; line-height: 1;
+  }
+  .settings-section{ margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .settings-section:first-of-type{ margin-top: 20px; }
+  .settings-label{ font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+  .settings-row{ margin-bottom: 16px; }
+  .settings-row label{ display:block; font-size: 12px; color: var(--ink-dim); margin-bottom: 6px; }
+  .settings-row input[type="text"], .settings-row input[type="password"]{
+    width:100%; background: var(--panel); border:1px solid var(--line); color: var(--ink);
+    padding: 9px 12px; border-radius: 8px; font-size: 12.5px; font-family: inherit;
+  }
+  .settings-row input[type="range"]{ width:100%; accent-color: var(--accent); }
+  .settings-row .val{ font-size: 11px; color: var(--ink-dim); float:right; }
+  .settings-check{ display:flex; align-items:center; gap:8px; font-size: 12.5px; color: var(--ink); margin-bottom: 12px; }
+  .settings-check input{ accent-color: var(--accent); }
+  .settings-hint{ font-size: 10.5px; color: var(--ink-dim); opacity: 0.75; line-height:1.5; margin: 4px 0 0; }
+  .settings-btn{
+    width:100%; font-family: inherit; font-size: 12px; letter-spacing: 0.04em;
+    background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line);
+    padding: 10px; border-radius: 8px; cursor: pointer; margin-bottom: 8px;
+  }
+  .settings-btn:hover{ border-color: var(--accent-dim); color: var(--accent); }
+  .settings-btn.primary{ background: var(--accent); color: #06231b; border-color: var(--accent); }
+  .history-list{ display:flex; flex-direction:column; gap:8px; max-height: 160px; overflow-y:auto; }
+  .history-row{ font-size: 11.5px; color: var(--ink-dim); display:flex; justify-content:space-between; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .history-empty{ font-size: 11.5px; color: var(--ink-dim); opacity: 0.6; }
+
+  /* ---------- Toasts ---------- */
+  .toast-stack{
+    position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+    z-index: 40; display:flex; flex-direction:column; gap: 8px; align-items:center;
+    pointer-events:none;
+  }
+  .toast{
+    background: var(--ink); color: var(--bg);
+    font-size: 12.5px; padding: 10px 18px; border-radius: 999px;
+    opacity: 0; transform: translateY(8px);
+    transition: opacity .3s ease, transform .3s ease;
+  }
+  .toast.show{ opacity: 0.95; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="welcome" id="welcomeScreen">
+  <div class="welcome-inner">
+    <p class="welcome-eyebrow">Real-Time Multimodal AI Workspace Analytics</p>
+    <h1>InsightGlass</h1>
+    <p>An edge-AI prototype that reads posture, gaze, ambient noise, and overall workspace state — entirely inside your browser, with nothing recorded or sent anywhere.</p>
+    <div class="welcome-features">
+      <div class="welcome-feature"><span class="dot"></span>Posture &amp; slouch detection</div>
+      <div class="welcome-feature"><span class="dot"></span>Gaze / attention tracking</div>
+      <div class="welcome-feature"><span class="dot"></span>Ambient audio classification</div>
+      <div class="welcome-feature"><span class="dot"></span>Live workspace state</div>
+    </div>
+    <button id="enterBtn">Start Project →</button>
+    <p class="welcome-note">Requires camera &amp; microphone access on the next screen.</p>
+  </div>
+</div>
+
+<div class="topbar">
+  <div>
+    <p class="eyebrow">Focus &amp; Posture Monitor</p>
+    <h1 class="title">InsightGlass</h1>
+    <p class="title-sub">A local, browser-only prototype that estimates focus, posture, and ambient noise from your own camera and mic. Nothing is recorded or sent anywhere.</p>
+  </div>
+  <div class="top-right">
+    <div class="status-pill"><span class="status-dot" id="statusDot"></span><span id="statusText">Not started</span></div>
+    <button class="pill-btn" id="settingsBtn">Settings</button>
+    <button class="pill-btn" id="resetBtn">Reset session</button>
+    <button class="pill-btn" id="pauseBtn">Pause</button>
+  </div>
+</div>
+
+<div class="dashboard">
+  <div class="video-panel" id="videoPanel">
+    <div class="placeholder" id="placeholder">
+      <span>Camera not started yet</span>
+    </div>
+    <video id="webcam" autoplay playsinline muted style="display:none;"></video>
+    <canvas id="overlay" style="display:none;"></canvas>
+    <div class="video-caption" id="videoCaption" style="display:none;">
+      <div class="cap-item" id="capPosture"><span class="cap-dot" id="capPostureDot"></span><span>Posture: —</span></div>
+      <div class="cap-item" id="capGaze"><span class="cap-dot" id="capGazeDot"></span><span>Gaze: —</span></div>
+      <div class="cap-item" id="capPresence"><span class="cap-dot" id="capPresenceDot"></span><span>Presence: —</span></div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="card gauge-card">
+      <div class="gauge-wrap">
+        <canvas id="gaugeCanvas"></canvas>
+        <div class="gauge-num" id="gaugeNum">—</div>
+      </div>
+      <div class="gauge-side">
+        <p class="card-title" style="margin-bottom:6px;">Focus Score</p>
+        <p class="gauge-label" id="gaugeLabel">Waiting to start…</p>
+        <canvas class="sparkline" id="sparkline"></canvas>
+      </div>
+    </div>
+
+    <div class="stat-row">
+      <div class="card stat-card">
+        <div class="num" id="postureCount">0</div>
+        <div class="lbl">Posture alerts</div>
+      </div>
+      <div class="card stat-card">
+        <div class="num" id="gazeCount">0</div>
+        <div class="lbl">Looking-away alerts</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="card-title">Focus Streak</p>
+      <p style="font-family: Georgia, serif; font-style: italic; font-size: 22px; margin: 0 0 4px; color: var(--ink);" id="streakLabel">0:00</p>
+      <p style="font-size: 11.5px; color: var(--ink-dim); margin: 0;" id="streakDesc">Current streak of steady focus (score above 80%). Best this session: <span id="bestStreakLabel">0:00</span></p>
+    </div>
+
+    <div class="card">
+      <p class="card-title">Workspace State</p>
+      <p style="font-family: Georgia, serif; font-style: italic; font-size: 22px; margin: 0 0 4px; color: var(--ink);" id="moodLabel">—</p>
+      <p style="font-size: 11.5px; color: var(--ink-dim); margin: 0;" id="moodDesc">Waiting to start…</p>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+        <p class="card-title" style="margin:0;">AI Coach</p>
+        <button class="pill-btn" id="aiSummaryBtn" style="padding:6px 12px; font-size:10.5px;">Get summary</button>
+      </div>
+      <p style="font-size: 12.5px; color: var(--ink); line-height:1.6; margin:0;" id="aiCoachText">Add a Groq API key in Settings to enable AI coaching tips, live posture feedback, and focus predictions here.</p>
+    </div>
+
+    <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+        <p class="card-title" style="margin:0;">Ambient Audio</p>
+        <span id="audioModeBadge" style="font-size:10px; letter-spacing:0.06em; padding:3px 9px; border-radius:999px; border:1px solid var(--line); color: var(--ink-dim);">Volume-only</span>
+      </div>
+      <p class="audio-note" id="audioModeNote">Based on volume level and pattern only — no speech is recognized, transcribed, or recorded.</p>
+      <div class="audio-log" id="audioLog">
+        <div class="log-empty">No audio samples yet.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="permission" id="permission">
+  <div class="permission-inner">
+    <h2>Start your session</h2>
+    <p>InsightGlass reads your camera and microphone entirely inside this browser tab to estimate posture, gaze direction, and ambient noise levels.</p>
+    <p class="fine-print">Nothing is recorded, transcribed, or sent to any server — all processing happens locally on your device and disappears when you close this tab.</p>
+    <button id="startBtn">Start camera &amp; mic</button>
+    <div class="err" id="permErr"></div>
+  </div>
+</div>
+
+<div class="settings-overlay" id="settingsOverlay">
+  <div class="settings-drawer">
+    <button class="settings-close" id="settingsClose">&times;</button>
+    <h3>Settings</h3>
+    <p style="font-size:12px; color:var(--ink-dim); margin:0;">Tune detection, appearance, and export your data.</p>
+
+    <div class="settings-section">
+      <p class="settings-label">AI Audio Classification (Groq)</p>
+      <div class="settings-row">
+        <label for="groqKeyInput">Groq API key (optional)</label>
+        <input type="password" id="groqKeyInput" placeholder="gsk_...">
+      </div>
+      <p class="settings-hint">If provided, ambient audio is briefly transcribed and classified by an LLM (category + distraction level) via your own Groq account. Without a key, the app uses volume-only detection as before — nothing changes. Your key is stored only in this browser (localStorage) and sent directly from your browser to Groq's API, never to us.</p>
+      <button class="settings-btn primary" id="saveKeyBtn" style="margin-top:10px;">Save key</button>
+    </div>
+
+    <div class="settings-section">
+      <p class="settings-label">Detection Sensitivity</p>
+      <div class="settings-row">
+        <label>Slouch threshold <span class="val" id="slouchVal">72%</span></label>
+        <input type="range" id="slouchSlider" min="50" max="90" value="72">
+      </div>
+      <div class="settings-row">
+        <label>Looking-away hold time <span class="val" id="gazeVal">3.0s</span></label>
+        <input type="range" id="gazeSlider" min="10" max="60" value="30">
+      </div>
+      <div class="settings-check">
+        <input type="checkbox" id="soundAlertCheck">
+        <label for="soundAlertCheck" style="margin:0;">Play a sound on new alerts</label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <p class="settings-label">Appearance</p>
+      <div class="settings-check">
+        <input type="checkbox" id="lightThemeCheck">
+        <label for="lightThemeCheck" style="margin:0;">Light theme</label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <p class="settings-label">Session Report &amp; Export</p>
+      <button class="settings-btn" id="downloadReportBtn">Download session report (.txt)</button>
+      <button class="settings-btn" id="exportJsonBtn">Export session data (.json)</button>
+    </div>
+
+    <div class="settings-section">
+      <p class="settings-label">Past Sessions</p>
+      <div class="history-list" id="historyList">
+        <div class="history-empty">No past sessions yet.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack"></div>
+
+
+<script>
+(async function(){
+
+/* ---------------------------------------------------------
+   DOM REFERENCES
+--------------------------------------------------------- */
+const videoEl = document.getElementById('webcam');
+const overlay = document.getElementById('overlay');
+const octx = overlay.getContext('2d');
+const placeholder = document.getElementById('placeholder');
+const videoCaption = document.getElementById('videoCaption');
+
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+
+const gaugeCanvas = document.getElementById('gaugeCanvas');
+const gctx = gaugeCanvas.getContext('2d');
+const gaugeNum = document.getElementById('gaugeNum');
+const gaugeLabel = document.getElementById('gaugeLabel');
+const sparkline = document.getElementById('sparkline');
+const sctx = sparkline.getContext('2d');
+
+const postureCountEl = document.getElementById('postureCount');
+const gazeCountEl = document.getElementById('gazeCount');
+const audioLog = document.getElementById('audioLog');
+const moodLabel = document.getElementById('moodLabel');
+const moodDesc = document.getElementById('moodDesc');
+const aiCoachText = document.getElementById('aiCoachText');
+const aiSummaryBtn = document.getElementById('aiSummaryBtn');
+
+const capPostureDot = document.getElementById('capPostureDot');
+const capGazeDot = document.getElementById('capGazeDot');
+const capPresenceDot = document.getElementById('capPresenceDot');
+const capPosture = document.getElementById('capPosture');
+const capGaze = document.getElementById('capGaze');
+const capPresence = document.getElementById('capPresence');
+
+const streakLabel = document.getElementById('streakLabel');
+const bestStreakLabel = document.getElementById('bestStreakLabel');
+const toastStack = document.getElementById('toastStack');
+
+const settingsOverlay = document.getElementById('settingsOverlay');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsClose = document.getElementById('settingsClose');
+const groqKeyInput = document.getElementById('groqKeyInput');
+const saveKeyBtn = document.getElementById('saveKeyBtn');
+const slouchSlider = document.getElementById('slouchSlider');
+const slouchVal = document.getElementById('slouchVal');
+const gazeSlider = document.getElementById('gazeSlider');
+const gazeVal = document.getElementById('gazeVal');
+const soundAlertCheck = document.getElementById('soundAlertCheck');
+const lightThemeCheck = document.getElementById('lightThemeCheck');
+const downloadReportBtn = document.getElementById('downloadReportBtn');
+const exportJsonBtn = document.getElementById('exportJsonBtn');
+const historyList = document.getElementById('historyList');
+
+/* ---------------------------------------------------------
+   STATE
+--------------------------------------------------------- */
+const state = {
+  running: false,
+  paused: false,
+
+  presence: false,
+  presenceLostTime: 0,
+
+  postureBaseline: null,
+  calibrating: false,
+  calibrationSamples: [],
+  calibrationStart: 0,
+
+  isSlouching: false,
+  slouchTimer: 0,
+  postureAlerts: 0,
+
+  isLookingAway: false,
+  gazeTimer: 0,
+  gazeAlerts: 0,
+
+  focusScore: 100,
+  displayScore: 100,
+  scoreHistory: [],
+
+  audioPenaltyPool: 0,
+
+  sessionStart: 0,
+
+  // --- new: configurable sensitivity (defaults match original hardcoded values) ---
+  slouchThreshold: 0.72,
+  gazeTimeoutSec: 3.0,
+
+  // --- new: streaks ---
+  streakSeconds: 0,
+  bestStreakSeconds: 0,
+  milestonesShown: {},
+
+  // --- new: settings ---
+  soundAlerts: false,
+  groqApiKey: '',
+
+  // --- new: raw audio log data (for export), mirrors what's shown in the UI ---
+  audioLogData: []
+};
+
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+/* ---------------------------------------------------------
+   OVERLAY CANVAS SIZING
+--------------------------------------------------------- */
+function resizeOverlay(){
+  const rect = overlay.getBoundingClientRect();
+  overlay.width = rect.width * devicePixelRatio;
+  overlay.height = rect.height * devicePixelRatio;
+  octx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+window.addEventListener('resize', () => { resizeOverlay(); resizeGauge(); resizeSparkline(); });
+
+function resizeGauge(){
+  const rect = gaugeCanvas.getBoundingClientRect();
+  gaugeCanvas.width = rect.width * devicePixelRatio;
+  gaugeCanvas.height = rect.height * devicePixelRatio;
+  gctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+function resizeSparkline(){
+  const rect = sparkline.getBoundingClientRect();
+  sparkline.width = rect.width * devicePixelRatio;
+  sparkline.height = rect.height * devicePixelRatio;
+  sctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+
+/* ---------------------------------------------------------
+   LANDMARK DRAWING
+--------------------------------------------------------- */
+function drawLandmarks(pose, face){
+  const rect = overlay.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  octx.clearRect(0,0,w,h);
+
+  if(pose){
+    const nose = pose[0], lsh = pose[11], rsh = pose[12];
+    const poseColor = state.isSlouching ? '#e0a45c' : '#6fd6bd';
+    octx.strokeStyle = poseColor;
+    octx.lineWidth = 1.6;
+    octx.beginPath();
+    octx.moveTo(nose.x*w, nose.y*h);
+    octx.lineTo(lsh.x*w, lsh.y*h);
+    octx.lineTo(rsh.x*w, rsh.y*h);
+    octx.closePath();
+    octx.stroke();
+    [nose, lsh, rsh].forEach(pt=>{
+      octx.beginPath();
+      octx.arc(pt.x*w, pt.y*h, 3.2, 0, Math.PI*2);
+      octx.fillStyle = poseColor;
+      octx.fill();
+    });
+  }
+
+  if(face){
+    const eyeColor = state.isLookingAway ? '#e0a45c' : '#6fd6bd';
+    const pts = [33,133,362,263];
+    pts.forEach(i=>{
+      const pt = face[i];
+      if(!pt) return;
+      octx.beginPath();
+      octx.arc(pt.x*w, pt.y*h, 1.8, 0, Math.PI*2);
+      octx.strokeStyle = eyeColor;
+      octx.lineWidth = 1.2;
+      octx.stroke();
+    });
+    [468,473].forEach(i=>{
+      const pt = face[i];
+      if(!pt) return;
+      octx.beginPath();
+      octx.arc(pt.x*w, pt.y*h, 2.4, 0, Math.PI*2);
+      octx.fillStyle = eyeColor;
+      octx.fill();
+    });
+  }
+}
+
+/* ---------------------------------------------------------
+   GAUGE + SPARKLINE
+--------------------------------------------------------- */
+function drawGauge(score){
+  const rect = gaugeCanvas.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  const cx = w/2, cy = h/2, r = Math.min(w,h)/2 - 8;
+  gctx.clearRect(0,0,w,h);
+
+  gctx.beginPath();
+  gctx.arc(cx,cy,r,0,Math.PI*2);
+  gctx.strokeStyle = 'rgba(231,237,233,0.10)';
+  gctx.lineWidth = 8;
+  gctx.stroke();
+
+  const color = score>70 ? '#6fd6bd' : (score>40 ? '#e0a45c' : '#d97a6a');
+  gctx.beginPath();
+  gctx.arc(cx,cy,r,-Math.PI/2, -Math.PI/2 + Math.PI*2*(score/100));
+  gctx.strokeStyle = color;
+  gctx.lineWidth = 8;
+  gctx.lineCap = 'round';
+  gctx.stroke();
+
+  gaugeNum.textContent = Math.round(score) + '%';
+  gaugeNum.style.color = color;
+}
+
+function drawSparkline(){
+  const rect = sparkline.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  sctx.clearRect(0,0,w,h);
+  const hist = state.scoreHistory;
+  if(hist.length < 2) return;
+
+  sctx.beginPath();
+  hist.forEach((v,i)=>{
+    const x = (i/(hist.length-1)) * w;
+    const y = h - (v/100)*h;
+    if(i===0) sctx.moveTo(x,y); else sctx.lineTo(x,y);
+  });
+  sctx.strokeStyle = '#6fd6bd';
+  sctx.lineWidth = 1.6;
+  sctx.stroke();
+
+  sctx.lineTo(w, h);
+  sctx.lineTo(0, h);
+  sctx.closePath();
+  sctx.fillStyle = 'rgba(111,214,189,0.10)';
+  sctx.fill();
+}
+
+/* ---------------------------------------------------------
+   AUDIO LOG UI
+--------------------------------------------------------- */
+function pushAudioLog(label, level){
+  state.audioLogData.push({ time: new Date().toISOString(), label: label, level: level });
+  if(state.audioLogData.length > 200) state.audioLogData.shift();
+
+  if(audioLog.querySelector('.log-empty')){
+    audioLog.innerHTML = '';
+  }
+  const row = document.createElement('div');
+  row.className = 'log-row';
+  const dotColor = level === 'high' ? '#d97a6a' : (level === 'medium' ? '#e0a45c' : '#6fd6bd');
+  row.innerHTML =
+    '<span class="log-dot" style="background:' + dotColor + '"></span>' +
+    '<span class="log-label">' + label + '</span>' +
+    '<span class="log-time">' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + '</span>';
+  audioLog.insertBefore(row, audioLog.firstChild);
+  while(audioLog.children.length > 14){
+    audioLog.removeChild(audioLog.lastChild);
+  }
+}
+
+/* ---------------------------------------------------------
+   FOCUS SCORE UPDATE
+--------------------------------------------------------- */
+function updateFocusScore(dt){
+  let penalty = 0;
+  if(!state.presence) penalty += 45;
+  if(state.isSlouching) penalty += 22;
+  if(state.isLookingAway) penalty += 18;
+  penalty += state.audioPenaltyPool;
+
+  state.audioPenaltyPool *= Math.pow(0.05, dt);
+
+  const target = clamp(100 - penalty, 0, 100);
+  state.focusScore += (target - state.focusScore) * clamp(dt*1.4, 0, 1);
+  state.focusScore = clamp(state.focusScore, 0, 100);
+  state.displayScore += (state.focusScore - state.displayScore) * 0.12;
+}
+
+/* ---------------------------------------------------------
+   POSTURE + GAZE LOGIC
+--------------------------------------------------------- */
+function processPose(pose, dt){
+  if(!pose){
+    capPosture.classList.remove('on');
+    capPostureDot.className = 'cap-dot';
+    return;
+  }
+  const nose = pose[0], lsh = pose[11], rsh = pose[12];
+  const shoulderMidY = (lsh.y + rsh.y)/2;
+  const dist = shoulderMidY - nose.y;
+
+  if(state.postureBaseline === null){
+    if(!state.calibrating){
+      state.calibrating = true;
+      state.calibrationStart = performance.now();
+      state.calibrationSamples = [];
+    }
+    state.calibrationSamples.push(dist);
+    if(performance.now() - state.calibrationStart > 3000){
+      const avg = state.calibrationSamples.reduce((a,b)=>a+b,0) / state.calibrationSamples.length;
+      state.postureBaseline = avg;
+      state.calibrating = false;
+    }
+    capPosture.querySelector('span:last-child') ? null : null;
+    capPosture.classList.add('on');
+    capPostureDot.className = 'cap-dot ok';
+    capPosture.lastChild.textContent = 'Posture: calibrating…';
+    return;
+  }
+
+  const ratio = dist / state.postureBaseline;
+  const slouchingNow = ratio < state.slouchThreshold;
+
+  if(slouchingNow){
+    state.slouchTimer += dt;
+    if(state.slouchTimer > 1.2 && !state.isSlouching){
+      state.isSlouching = true;
+      state.postureAlerts++;
+      postureCountEl.textContent = state.postureAlerts;
+      playAlertSound();
+      getPostureTip();
+    }
+  } else {
+    state.slouchTimer = 0;
+    state.isSlouching = false;
+  }
+
+  capPosture.classList.add('on');
+  capPostureDot.className = 'cap-dot ' + (state.isSlouching ? 'warn' : 'ok');
+  capPosture.lastChild.textContent = 'Posture: ' + (state.isSlouching ? 'slouching detected' : 'upright');
+}
+
+function processGaze(face, dt){
+  if(!face || !face[468] || !face[473]){
+    capGaze.classList.remove('on');
+    capGazeDot.className = 'cap-dot';
+    return;
+  }
+  const leftOuter = face[33], leftInner = face[133];
+  const rightInner = face[362], rightOuter = face[263];
+  const leftIris = face[468], rightIris = face[473];
+
+  const leftSpan = (leftInner.x - leftOuter.x) || 0.001;
+  const rightSpan = (rightOuter.x - rightInner.x) || 0.001;
+  const leftRatio = (leftIris.x - leftOuter.x) / leftSpan;
+  const rightRatio = (rightIris.x - rightInner.x) / rightSpan;
+  const avgRatio = (leftRatio + rightRatio) / 2;
+
+  const away = avgRatio < 0.32 || avgRatio > 0.68;
+
+  if(away){
+    state.gazeTimer += dt;
+    if(state.gazeTimer > state.gazeTimeoutSec && !state.isLookingAway){
+      state.isLookingAway = true;
+      state.gazeAlerts++;
+      gazeCountEl.textContent = state.gazeAlerts;
+      playAlertSound();
+    }
+  } else {
+    state.gazeTimer = 0;
+    state.isLookingAway = false;
+  }
+
+  capGaze.classList.add('on');
+  capGazeDot.className = 'cap-dot ' + (state.isLookingAway ? 'warn' : 'ok');
+  capGaze.lastChild.textContent = 'Gaze: ' + (state.isLookingAway ? 'looking away' : 'on screen');
+}
+
+/* ---------------------------------------------------------
+   TRACKING MODELS — MediaPipe Tasks Vision (current,
+   actively-maintained API — replaces the deprecated legacy
+   Holistic solution, which had a documented history of
+   silently failing to initialize in the browser).
+--------------------------------------------------------- */
+let faceLandmarker = null;
+let poseLandmarker = null;
+let modelsReady = false;
+
+async function initModels(){
+  const { FilesetResolver, FaceLandmarker, PoseLandmarker } =
+    await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+
+  const vision = await FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+  );
+
+  faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+      delegate: 'GPU'
+    },
+    runningMode: 'VIDEO',
+    numFaces: 1
+  });
+
+  poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+      delegate: 'GPU'
+    },
+    runningMode: 'VIDEO',
+    numPoses: 1
+  });
+
+  modelsReady = true;
+}
+
+let lastPoseFrameTime = performance.now();
+
+function runAnalysis(poseLm, faceLm){
+  const now = performance.now();
+  const dt = Math.min((now - lastPoseFrameTime)/1000, 0.2);
+  lastPoseFrameTime = now;
+
+  if(state.paused || !state.running) return;
+
+  const present = !!(poseLm || faceLm);
+
+  if(present){
+    state.presence = true;
+    state.presenceLostTime = 0;
+    capPresence.classList.add('on');
+    capPresenceDot.className = 'cap-dot ok';
+    capPresence.lastChild.textContent = 'Presence: detected';
+  } else {
+    state.presenceLostTime += dt;
+    if(state.presenceLostTime > 1.5){
+      state.presence = false;
+      capPresence.classList.add('on');
+      capPresenceDot.className = 'cap-dot warn';
+      capPresence.lastChild.textContent = 'Presence: away from desk';
+    }
+  }
+
+  processPose(poseLm, dt);
+  processGaze(faceLm, dt);
+  drawLandmarks(poseLm, faceLm);
+}
+
+/* ---------------------------------------------------------
+   FRAME LOOP — Tasks Vision's detectForVideo() is synchronous
+   per call, so no busy-flag/backlog handling is needed here.
+--------------------------------------------------------- */
+function frameLoop(){
+  requestAnimationFrame(frameLoop);
+  if(!state.running || state.paused || !modelsReady) return;
+  if(videoEl.readyState < 2) return;
+
+  const now = performance.now();
+  try{
+    const faceResult = faceLandmarker.detectForVideo(videoEl, now);
+    const poseResult = poseLandmarker.detectForVideo(videoEl, now);
+    const faceLm = (faceResult.faceLandmarks && faceResult.faceLandmarks[0]) || null;
+    const poseLm = (poseResult.landmarks && poseResult.landmarks[0]) || null;
+    runAnalysis(poseLm, faceLm);
+  }catch(err){
+    console.error('InsightGlass: detection error —', err);
+  }
+}
+
+/* ---------------------------------------------------------
+   RENDER LOOP (gauge, sparkline, score decay — independent of ML frame rate)
+--------------------------------------------------------- */
+let lastRenderTime = performance.now();
+let lastHistoryPush = performance.now();
+
+function renderLoop(){
+  requestAnimationFrame(renderLoop);
+  const now = performance.now();
+  const dt = Math.min((now-lastRenderTime)/1000, 0.1);
+  lastRenderTime = now;
+
+  if(state.running && !state.paused){
+    updateFocusScore(dt);
+    updateStreak(dt);
+  }
+
+  drawGauge(state.displayScore);
+
+  if(state.running && now - lastHistoryPush > 1000){
+    lastHistoryPush = now;
+    state.scoreHistory.push(state.focusScore);
+    if(state.scoreHistory.length > 180) state.scoreHistory.shift();
+  }
+  drawSparkline();
+
+  if(state.calibrating){
+    gaugeLabel.textContent = 'Calibrating posture baseline…';
+  } else if(!state.running){
+    gaugeLabel.textContent = 'Waiting to start…';
+  } else if(state.paused){
+    gaugeLabel.textContent = 'Paused';
+  } else if(state.displayScore > 70){
+    gaugeLabel.textContent = 'Looking good — steady focus';
+  } else if(state.displayScore > 40){
+    gaugeLabel.textContent = 'Some distractions detected';
+  } else {
+    gaugeLabel.textContent = 'Focus dropping — check posture, gaze, or noise';
+  }
+
+  updateMood();
+}
+
+/* ---------------------------------------------------------
+   WORKSPACE STATE ("mood") — a heuristic summary derived
+   entirely from the posture, gaze, and audio signals already
+   measured above. This is NOT emotion recognition — no facial
+   expression classifier is used.
+--------------------------------------------------------- */
+function updateMood(){
+  if(!state.running){
+    moodLabel.textContent = '—';
+    moodDesc.textContent = 'Waiting to start…';
+    return;
+  }
+  if(state.paused){
+    moodLabel.textContent = 'Paused';
+    moodDesc.textContent = 'Monitoring is paused.';
+    return;
+  }
+  if(!state.presence){
+    moodLabel.textContent = 'Away';
+    moodDesc.textContent = 'No one detected at the desk.';
+    return;
+  }
+  const s = state.displayScore;
+  if(s > 78){
+    moodLabel.textContent = 'Active & Determined';
+    moodDesc.textContent = 'Upright posture, steady gaze, quiet surroundings.';
+  } else if(s > 55){
+    moodLabel.textContent = 'Focused';
+    moodDesc.textContent = 'Generally on-task with minor distractions.';
+  } else if(s > 30){
+    moodLabel.textContent = 'Tired / Distracted';
+    moodDesc.textContent = 'Recurring posture, gaze, or noise interruptions.';
+  } else {
+    moodLabel.textContent = 'Low Energy';
+    moodDesc.textContent = 'Sustained slouching, looking away, or a noisy space.';
+  }
+}
+
+/* ---------------------------------------------------------
+   SOUND ALERTS (simple oscillator beep, no external audio file)
+--------------------------------------------------------- */
+let alertAudioCtx = null;
+function playAlertSound(){
+  if(!state.soundAlerts) return;
+  try{
+    if(!alertAudioCtx) alertAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = alertAudioCtx.createOscillator();
+    const gain = alertAudioCtx.createGain();
+    osc.frequency.value = 660;
+    osc.type = 'sine';
+    gain.gain.setValueAtTime(0.001, alertAudioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.12, alertAudioCtx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, alertAudioCtx.currentTime + 0.28);
+    osc.connect(gain);
+    gain.connect(alertAudioCtx.destination);
+    osc.start();
+    osc.stop(alertAudioCtx.currentTime + 0.3);
+  }catch(e){ /* non-critical, ignore */ }
+}
+
+/* ---------------------------------------------------------
+   TOASTS (achievement / milestone notifications)
+--------------------------------------------------------- */
+function showToast(msg){
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  toastStack.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 400);
+  }, 3500);
+}
+
+/* ---------------------------------------------------------
+   FOCUS STREAK TRACKING
+--------------------------------------------------------- */
+function formatDuration(sec){
+  const m = Math.floor(sec/60);
+  const s = Math.floor(sec%60);
+  return m + ':' + String(s).padStart(2,'0');
+}
+
+const STREAK_MILESTONES = [
+  { sec: 300, msg: '5-minute focus streak — nice work.' },
+  { sec: 600, msg: '10-minute focus streak — steady going.' },
+  { sec: 1200, msg: '20-minute focus streak — excellent focus.' }
+];
+
+function updateStreak(dt){
+  if(!state.running || state.paused){ return; }
+  if(state.presence && state.displayScore > 80){
+    state.streakSeconds += dt;
+    if(state.streakSeconds > state.bestStreakSeconds){
+      state.bestStreakSeconds = state.streakSeconds;
+    }
+    STREAK_MILESTONES.forEach(m => {
+      if(state.streakSeconds >= m.sec && !state.milestonesShown[m.sec]){
+        state.milestonesShown[m.sec] = true;
+        showToast(m.msg);
+      }
+    });
+  } else {
+    state.streakSeconds = 0;
+  }
+  streakLabel.textContent = formatDuration(state.streakSeconds);
+  bestStreakLabel.textContent = formatDuration(state.bestStreakSeconds);
+}
+/* ---------------------------------------------------------
+   AI COACH (optional — only runs if a Groq API key is set
+   in Settings; otherwise these functions no-op silently and
+   nothing about the rest of the app changes).
+--------------------------------------------------------- */
+async function callGroqChat(systemPrompt, userMsg, maxTokens){
+  if(!state.groqApiKey) return null;
+  try{
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + state.groqApiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userMsg }
+        ],
+        temperature: 0.5,
+        max_tokens: maxTokens || 120
+      })
+    });
+    if(!res.ok) throw new Error('Groq chat request failed: ' + res.status);
+    const data = await res.json();
+    const msg = data.choices && data.choices[0] && data.choices[0].message;
+    return msg ? msg.content.trim() : null;
+  }catch(err){
+    console.warn('InsightGlass: AI Coach call failed —', err);
+    return null;
+  }
+}
+
+/* Feature: real-time posture correction tips, triggered on each new slouch alert */
+let postureTipBusy = false;
+async function getPostureTip(){
+  if(!state.groqApiKey || postureTipBusy) return;
+  postureTipBusy = true;
+  aiCoachText.textContent = 'Thinking…';
+  const tip = await callGroqChat(
+    'You are a brief, friendly ergonomics coach. In one short sentence (under 20 words), give a specific, actionable posture tip for someone who has been slouching at their desk. No greeting, no filler.',
+    'The user has slouched ' + state.postureAlerts + ' time(s) this session.',
+    40
+  );
+  aiCoachText.textContent = tip ? ('🧍 ' + tip) : 'AI Coach is unavailable right now — check your Groq key or connection.';
+  postureTipBusy = false;
+}
+
+/* Feature: predictive focus warning, checked periodically against the recent score trend */
+let predictBusy = false;
+setInterval(async () => {
+  if(!state.running || state.paused || !state.groqApiKey || predictBusy) return;
+  const hist = state.scoreHistory;
+  if(hist.length < 20) return;
+  const recent = hist.slice(-10);
+  const prior = hist.slice(-20, -10);
+  const recentAvg = recent.reduce((a,b)=>a+b,0) / recent.length;
+  const priorAvg = prior.reduce((a,b)=>a+b,0) / prior.length;
+  if(recentAvg >= priorAvg - 8) return;
+
+  predictBusy = true;
+  aiCoachText.textContent = 'Thinking…';
+  const msg = await callGroqChat(
+    'You are a brief, supportive productivity coach watching a live focus-score trend. In one short sentence (under 22 words), flag that focus appears to be declining and suggest one concrete action.',
+    'Focus score moved from about ' + Math.round(priorAvg) + '% to ' + Math.round(recentAvg) + '% over the last few minutes.',
+    45
+  );
+  if(msg){
+    aiCoachText.textContent = '📉 ' + msg;
+    showToast('AI Coach: focus trending down');
+  }
+  predictBusy = false;
+}, 45000);
+
+/* Feature: on-demand (or end-of-session) AI summary */
+async function generateSessionSummary(snapshot){
+  if(!state.groqApiKey){
+    aiCoachText.textContent = 'Add a Groq API key in Settings first to enable AI coaching.';
+    return;
+  }
+  aiCoachText.textContent = 'Thinking…';
+  const userMsg = 'Session stats — average focus score: ' + Math.round(snapshot.avgScore) +
+    '%, duration: ' + formatDuration(snapshot.durationSec) +
+    ', posture alerts: ' + snapshot.postureAlerts +
+    ', looking-away alerts: ' + snapshot.gazeAlerts +
+    ', best focus streak: ' + formatDuration(snapshot.bestStreakSeconds) +
+    ', ambient audio events: ' + snapshot.audioEvents + '.';
+  const summary = await callGroqChat(
+    'You are a supportive but honest productivity and well-being coach. Given these session stats, write 2-3 short sentences: acknowledge how the session went, then give one concrete, specific tip for next time. Be warm but concise, no bullet points, no headers.',
+    userMsg,
+    150
+  );
+  aiCoachText.textContent = summary ? ('✨ ' + summary) : 'Could not reach the AI coach right now — check your API key or connection.';
+}
+
+aiSummaryBtn.addEventListener('click', () => {
+  const avgScore = state.scoreHistory.length
+    ? state.scoreHistory.reduce((a,b)=>a+b,0) / state.scoreHistory.length
+    : state.displayScore;
+  generateSessionSummary({
+    avgScore: avgScore,
+    durationSec: state.running ? (performance.now() - state.sessionStart) / 1000 : 0,
+    postureAlerts: state.postureAlerts,
+    gazeAlerts: state.gazeAlerts,
+    bestStreakSeconds: state.bestStreakSeconds,
+    audioEvents: state.audioLogData.length
+  });
+});
+
+/* ---------------------------------------------------------
+   AUDIO MONITORING (volume/pattern fallback, plus optional
+   Groq-powered speech classification if an API key is set)
+--------------------------------------------------------- */
+let audioCtx = null, analyser = null, audioSource = null;
+const audioBuffer = [];
+let rawMicStream = null;
+let groqBusy = false;
+
+function classifyByVolume(){
+  if(audioBuffer.length < 10) return;
+  const avg = audioBuffer.reduce((a,b)=>a+b,0) / audioBuffer.length;
+  const variance = audioBuffer.reduce((a,b)=>a+Math.pow(b-avg,2),0) / audioBuffer.length;
+
+  let label, level;
+  if(avg < 0.03){
+    label = 'Quiet — focused environment';
+    level = 'low';
+  } else if(avg < 0.09 && variance < 0.002){
+    label = 'Steady background hum';
+    level = 'low';
+  } else if(variance > 0.0015){
+    label = 'Ambient chatter detected (volume pattern)';
+    level = 'medium';
+    state.audioPenaltyPool = clamp(state.audioPenaltyPool + 14, 0, 60);
+  } else {
+    label = 'Loud disruption detected';
+    level = 'high';
+    state.audioPenaltyPool = clamp(state.audioPenaltyPool + 22, 0, 60);
+  }
+  pushAudioLog(label, level);
+  audioBuffer.length = 0;
+}
+
+/* ---------------------------------------------------------
+   OPTIONAL: real NLP audio classification via Groq
+   (speech-to-text, then an LLM classifies the transcript).
+   Only runs if the user has entered their own Groq API key
+   in Settings. On any failure, silently falls back to the
+   volume-based method above — the app never breaks either way.
+--------------------------------------------------------- */
+async function classifyWithGroq(){
+  if(!state.groqApiKey || !rawMicStream || groqBusy) { classifyByVolume(); return; }
+  groqBusy = true;
+  try{
+    const chunks = [];
+    let mimeType = 'audio/webm';
+    if(!MediaRecorder.isTypeSupported(mimeType)) mimeType = '';
+    const recorder = mimeType ? new MediaRecorder(rawMicStream, { mimeType }) : new MediaRecorder(rawMicStream);
+
+    const blob = await new Promise((resolve, reject) => {
+      recorder.ondataavailable = (e) => { if(e.data && e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || 'audio/webm' }));
+      recorder.onerror = (e) => reject(e.error || e);
+      recorder.start();
+      setTimeout(() => recorder.stop(), 5000);
+    });
+
+    if(blob.size < 2000){ classifyByVolume(); groqBusy = false; return; }
+
+    const form = new FormData();
+    form.append('file', blob, 'clip.webm');
+    form.append('model', 'whisper-large-v3-turbo');
+
+    const transcribeRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + state.groqApiKey },
+      body: form
+    });
+    if(!transcribeRes.ok) throw new Error('Transcription request failed: ' + transcribeRes.status);
+    const transcribeData = await transcribeRes.json();
+    const transcript = (transcribeData.text || '').trim();
+
+    if(transcript.length < 2){
+      pushAudioLog('Quiet — no speech detected', 'low');
+      groqBusy = false;
+      return;
+    }
+
+    const chatRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + state.groqApiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        messages: [
+          { role: 'system', content: 'Analyze this transcribed audio snippet from someone\'s workspace. Classify if the user is focused (working silently or narrating their own work), talking to someone (a conversation), or interrupted by noise. Return exactly a single JSON object with keys "category" (one of "focused", "talking", "interrupted") and "distraction_level" (one of "low", "medium", "high"). Return only the JSON object, nothing else.' },
+          { role: 'user', content: transcript }
+        ],
+        temperature: 0.2,
+        max_tokens: 100
+      })
+    });
+    if(!chatRes.ok) throw new Error('Classification request failed: ' + chatRes.status);
+    const chatData = await chatRes.json();
+    const raw = chatData.choices && chatData.choices[0] && chatData.choices[0].message
+      ? chatData.choices[0].message.content : '';
+    const cleaned = raw.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    const category = parsed.category || 'focused';
+    const distraction = parsed.distraction_level || 'low';
+    const level = distraction === 'high' ? 'high' : (distraction === 'medium' ? 'medium' : 'low');
+    const labelMap = {
+      focused: 'Focused — on task (NLP)',
+      talking: 'Talking to someone (NLP)',
+      interrupted: 'Interrupted by noise (NLP)'
+    };
+    pushAudioLog(labelMap[category] || ('Classified: ' + category), level);
+
+    if(level === 'medium') state.audioPenaltyPool = clamp(state.audioPenaltyPool + 14, 0, 60);
+    if(level === 'high') state.audioPenaltyPool = clamp(state.audioPenaltyPool + 22, 0, 60);
+
+  }catch(err){
+    console.warn('InsightGlass: Groq classification failed, falling back to volume-based detection —', err);
+    classifyByVolume();
+  }finally{
+    groqBusy = false;
+  }
+}
+
+function setupAudio(stream){
+  rawMicStream = stream;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  audioSource = audioCtx.createMediaStreamSource(stream);
+  audioSource.connect(analyser);
+
+  const data = new Uint8Array(analyser.fftSize);
+
+  function sampleLoop(){
+    if(!state.running){ requestAnimationFrame(sampleLoop); return; }
+    if(!state.paused){
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for(let i=0;i<data.length;i++){
+        const v = (data[i]-128)/128;
+        sum += v*v;
+      }
+      const rms = Math.sqrt(sum/data.length);
+      audioBuffer.push(rms);
+      if(audioBuffer.length > 300) audioBuffer.shift();
+    }
+    requestAnimationFrame(sampleLoop);
+  }
+  sampleLoop();
+
+  setInterval(() => {
+    if(!state.running || state.paused) return;
+    if(state.groqApiKey){
+      classifyWithGroq();
+    } else {
+      classifyByVolume();
+    }
+  }, state.groqApiKey ? 20000 : 8000);
+}
+
+/* ---------------------------------------------------------
+   START / PERMISSION
+--------------------------------------------------------- */
+const permissionEl = document.getElementById('permission');
+const startBtn = document.getElementById('startBtn');
+const permErr = document.getElementById('permErr');
+
+startBtn.addEventListener('click', async () => {
+  try{
+    permErr.textContent = '';
+    startBtn.textContent = 'Starting…';
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480 },
+      audio: true
+    });
+    videoEl.srcObject = stream;
+    await videoEl.play();
+
+    placeholder.style.display = 'none';
+    videoEl.style.display = 'block';
+    overlay.style.display = 'block';
+    videoCaption.style.display = 'flex';
+    resizeOverlay();
+    resizeGauge();
+    resizeSparkline();
+
+    setupAudio(stream);
+
+    if(!modelsReady){
+      startBtn.textContent = 'Loading AI models…';
+      statusText.textContent = 'Loading tracking models…';
+      await initModels();
+    }
+
+    state.running = true;
+    state.sessionStart = performance.now();
+    statusDot.classList.add('live');
+    statusText.textContent = 'Monitoring active';
+
+    permissionEl.classList.add('hidden');
+    frameLoop();
+  }catch(err){
+    console.error('InsightGlass: startup failed —', err);
+    permErr.textContent = 'Could not start: camera/mic access was denied, or the tracking models failed to load (check your connection).';
+    startBtn.textContent = 'Start camera & mic';
+  }
+});
+
+/* ---------------------------------------------------------
+   CONTROLS
+--------------------------------------------------------- */
+const pauseBtn = document.getElementById('pauseBtn');
+pauseBtn.addEventListener('click', () => {
+  if(!state.running) return;
+  state.paused = !state.paused;
+  pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+  pauseBtn.classList.toggle('active', state.paused);
+  statusText.textContent = state.paused ? 'Paused' : 'Monitoring active';
+  statusDot.classList.toggle('live', !state.paused);
+});
+
+const resetBtn = document.getElementById('resetBtn');
+resetBtn.addEventListener('click', () => {
+  saveSessionToHistory();
+
+  state.postureBaseline = null;
+  state.calibrating = false;
+  state.isSlouching = false;
+  state.slouchTimer = 0;
+  state.postureAlerts = 0;
+  state.isLookingAway = false;
+  state.gazeTimer = 0;
+  state.gazeAlerts = 0;
+  state.focusScore = 100;
+  state.displayScore = 100;
+  state.scoreHistory = [];
+  state.audioPenaltyPool = 0;
+  state.streakSeconds = 0;
+  state.bestStreakSeconds = 0;
+  state.milestonesShown = {};
+  state.audioLogData = [];
+  state.sessionStart = performance.now();
+  postureCountEl.textContent = '0';
+  gazeCountEl.textContent = '0';
+  streakLabel.textContent = '0:00';
+  bestStreakLabel.textContent = '0:00';
+  audioLog.innerHTML = '<div class="log-empty">No audio samples yet.</div>';
+});
+
+const welcomeScreen = document.getElementById('welcomeScreen');
+const enterBtn = document.getElementById('enterBtn');
+enterBtn.addEventListener('click', () => {
+  welcomeScreen.classList.add('hidden');
+});
+
+/* ---------------------------------------------------------
+   SETTINGS PERSISTENCE (localStorage) — all optional,
+   the app works identically to before if nothing is changed
+--------------------------------------------------------- */
+const SETTINGS_KEY = 'insightglass_settings';
+const HISTORY_KEY = 'insightglass_history';
+
+function loadSettings(){
+  try{
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if(!raw) return;
+    const s = JSON.parse(raw);
+    if(s.groqApiKey) state.groqApiKey = s.groqApiKey;
+    if(typeof s.slouchThreshold === 'number') state.slouchThreshold = s.slouchThreshold;
+    if(typeof s.gazeTimeoutSec === 'number') state.gazeTimeoutSec = s.gazeTimeoutSec;
+    if(typeof s.soundAlerts === 'boolean') state.soundAlerts = s.soundAlerts;
+    if(s.theme === 'light'){
+      document.documentElement.setAttribute('data-theme','light');
+    }
+
+    groqKeyInput.value = state.groqApiKey || '';
+    slouchSlider.value = Math.round(state.slouchThreshold*100);
+    slouchVal.textContent = slouchSlider.value + '%';
+    gazeSlider.value = Math.round(state.gazeTimeoutSec*10);
+    gazeVal.textContent = state.gazeTimeoutSec.toFixed(1) + 's';
+    soundAlertCheck.checked = state.soundAlerts;
+    lightThemeCheck.checked = (s.theme === 'light');
+  }catch(e){ console.warn('InsightGlass: could not load saved settings —', e); }
+}
+
+function saveSettings(){
+  try{
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      groqApiKey: state.groqApiKey,
+      slouchThreshold: state.slouchThreshold,
+      gazeTimeoutSec: state.gazeTimeoutSec,
+      soundAlerts: state.soundAlerts,
+      theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'
+    }));
+  }catch(e){ console.warn('InsightGlass: could not save settings —', e); }
+}
+
+/* ---------------------------------------------------------
+   SETTINGS DRAWER WIRING
+--------------------------------------------------------- */
+settingsBtn.addEventListener('click', () => settingsOverlay.classList.add('show'));
+settingsClose.addEventListener('click', () => settingsOverlay.classList.remove('show'));
+settingsOverlay.addEventListener('click', (e) => {
+  if(e.target === settingsOverlay) settingsOverlay.classList.remove('show');
+});
+
+const audioModeBadge = document.getElementById('audioModeBadge');
+const audioModeNote = document.getElementById('audioModeNote');
+
+function updateAudioModeBadge(){
+  if(state.groqApiKey){
+    audioModeBadge.textContent = 'NLP: ON (Groq)';
+    audioModeBadge.style.color = 'var(--accent)';
+    audioModeBadge.style.borderColor = 'var(--accent-dim)';
+    audioModeNote.textContent = 'Live: audio is transcribed and classified by an LLM via your Groq key (checked every ~20s). Short clips leave your device for this feature only.';
+  } else {
+    audioModeBadge.textContent = 'Volume-only';
+    audioModeBadge.style.color = 'var(--ink-dim)';
+    audioModeBadge.style.borderColor = 'var(--line)';
+    audioModeNote.textContent = 'Based on volume level and pattern only — no speech is recognized, transcribed, or recorded.';
+  }
+}
+
+saveKeyBtn.addEventListener('click', () => {
+  state.groqApiKey = groqKeyInput.value.trim();
+  saveSettings();
+  updateAudioModeBadge();
+  saveKeyBtn.textContent = state.groqApiKey ? 'Saved ✓ — NLP mode on' : 'Saved (key cleared)';
+  setTimeout(() => { saveKeyBtn.textContent = 'Save key'; }, 2000);
+});
+
+slouchSlider.addEventListener('input', () => {
+  state.slouchThreshold = Number(slouchSlider.value) / 100;
+  slouchVal.textContent = slouchSlider.value + '%';
+  saveSettings();
+});
+
+gazeSlider.addEventListener('input', () => {
+  state.gazeTimeoutSec = Number(gazeSlider.value) / 10;
+  gazeVal.textContent = state.gazeTimeoutSec.toFixed(1) + 's';
+  saveSettings();
+});
+
+soundAlertCheck.addEventListener('change', () => {
+  state.soundAlerts = soundAlertCheck.checked;
+  saveSettings();
+});
+
+lightThemeCheck.addEventListener('change', () => {
+  if(lightThemeCheck.checked){
+    document.documentElement.setAttribute('data-theme','light');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+  saveSettings();
+});
+
+/* ---------------------------------------------------------
+   SESSION HISTORY (localStorage)
+--------------------------------------------------------- */
+function loadHistory(){
+  try{
+    const raw = localStorage.getItem(HISTORY_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){ return []; }
+}
+
+function renderHistory(){
+  const hist = loadHistory();
+  if(!hist.length){
+    historyList.innerHTML = '<div class="history-empty">No past sessions yet.</div>';
+    return;
+  }
+  historyList.innerHTML = hist.slice().reverse().map(h => {
+    const d = new Date(h.date);
+    return '<div class="history-row">' +
+      '<span>' + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) + '</span>' +
+      '<span>' + Math.round(h.avgScore) + '% avg · ' + formatDuration(h.durationSec) + '</span>' +
+    '</div>';
+  }).join('');
+}
+
+function saveSessionToHistory(){
+  if(!state.running || state.scoreHistory.length < 3) return;
+  try{
+    const hist = loadHistory();
+    const avgScore = state.scoreHistory.reduce((a,b)=>a+b,0) / state.scoreHistory.length;
+    hist.push({
+      date: new Date().toISOString(),
+      avgScore: avgScore,
+      postureAlerts: state.postureAlerts,
+      gazeAlerts: state.gazeAlerts,
+      durationSec: (performance.now() - state.sessionStart) / 1000
+    });
+    while(hist.length > 20) hist.shift();
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(hist));
+    renderHistory();
+  }catch(e){ console.warn('InsightGlass: could not save session history —', e); }
+}
+
+/* ---------------------------------------------------------
+   SESSION REPORT DOWNLOAD + JSON EXPORT
+--------------------------------------------------------- */
+function downloadBlob(content, filename, type){
+  const blob = new Blob([content], { type: type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+downloadReportBtn.addEventListener('click', () => {
+  const avgScore = state.scoreHistory.length
+    ? (state.scoreHistory.reduce((a,b)=>a+b,0) / state.scoreHistory.length).toFixed(1)
+    : 'N/A';
+  const durationSec = state.running ? (performance.now() - state.sessionStart) / 1000 : 0;
+
+  const report = [
+    'InsightGlass — Session Report',
+    '================================',
+    'Generated: ' + new Date().toLocaleString(),
+    'Session duration: ' + formatDuration(durationSec),
+    '',
+    'Average Focus Score: ' + avgScore + '%',
+    'Current Focus Score: ' + Math.round(state.displayScore) + '%',
+    'Best Focus Streak: ' + formatDuration(state.bestStreakSeconds),
+    '',
+    'Posture Alerts: ' + state.postureAlerts,
+    'Looking-Away Alerts: ' + state.gazeAlerts,
+    '',
+    'Ambient Audio Events (' + state.audioLogData.length + '):',
+    ...state.audioLogData.map(a => '  - [' + new Date(a.time).toLocaleTimeString() + '] ' + a.label + ' (' + a.level + ')'),
+    '',
+    'Audio classification mode: ' + (state.groqApiKey ? 'Groq NLP (speech-to-text + LLM)' : 'Volume/pattern only (no API key set)'),
+    '',
+    'Note: Posture and gaze detection are heuristic estimates from webcam',
+    'landmarks, not medical-grade measurements. All processing for video',
+    'is local; audio is processed locally unless a Groq API key is set,',
+    'in which case brief audio clips are sent to Groq for classification.'
+  ].join('\n');
+
+  downloadBlob(report, 'insightglass-report-' + Date.now() + '.txt', 'text/plain');
+});
+
+exportJsonBtn.addEventListener('click', () => {
+  const data = {
+    generatedAt: new Date().toISOString(),
+    focusScoreHistory: state.scoreHistory,
+    postureAlerts: state.postureAlerts,
+    gazeAlerts: state.gazeAlerts,
+    bestStreakSeconds: state.bestStreakSeconds,
+    audioLog: state.audioLogData,
+    audioClassificationMode: state.groqApiKey ? 'groq-nlp' : 'volume-only'
+  };
+  downloadBlob(JSON.stringify(data, null, 2), 'insightglass-data-' + Date.now() + '.json', 'application/json');
+});
+
+/* Load saved settings and past sessions on startup. */
+loadSettings();
+renderHistory();
+updateAudioModeBadge();
+
+/* Kick off render/UI loop last, after every value it touches has been declared. */
+renderLoop();
+
+})();
+</script>
+</body>
+</html>

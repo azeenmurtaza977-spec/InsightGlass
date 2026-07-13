@@ -1,17 +1,106 @@
-# InsightGlass
-🔍 **Project Spotlight: InsightGlass — Real-Time Multimodal AI Workspace Analytics**
+# InsightGlass – AI Workspace Intelligence Platform
 
-The idea came from a simple problem: remote work and study sessions quietly wear down our posture and focus, but most tracking tools either compromise privacy or just aren't practical. InsightGlass runs entirely client-side — no servers, no video ever leaves the device — while still delivering real, actionable insights.
+## Project Description
 
-**What it does:**
-🎥 Real-time posture (slouch) and gaze/attention tracking using computer vision landmark detection
-🔊 Ambient audio environment classification to flag distractions
-📊 A live "Focus Score" with session trends, streaks, and alerts
-🤖 Optional AI coaching layer (LLM-powered) that generates personalized tips and session summaries
-⚙️ Fully configurable detection sensitivity, session history, and exportable reports — all in a single, lightweight web app
+InsightGlass is a browser-based AI workspace monitoring application that uses computer vision and artificial intelligence to analyze posture, gaze, focus, and ambient workspace conditions in real time.
 
-**Tech stack & skills applied:**
-Computer Vision (MediaPipe Face & Pose Landmark Detection) · JavaScript (Canvas API, Web Audio API) · HTML/CSS · AI/LLM Integration (Groq API) · Prompt Engineering · Client-Side Architecture · UI/UX Design · Privacy-First System Design · Debugging & Iterative Testing
+The application processes video locally in the browser using MediaPipe, ensuring user privacy while providing productivity insights, AI coaching, and session analytics.
 
-This was a great exercise in balancing functionality with responsible design — proving that useful AI tools don't have to mean sacrificing user privacy.
+---
 
+## Features
+
+- Real-time posture detection
+- Eye gaze tracking
+- Live focus score
+- Ambient audio monitoring
+- AI productivity coaching (Groq)
+- Session history
+- Export reports (JSON)
+- Settings persistence
+- Privacy-first browser processing
+- Responsive modern dashboard
+
+---
+
+## Technologies Used
+
+- HTML5
+- CSS3
+- JavaScript (ES6)
+- MediaPipe Tasks Vision
+- Groq API
+- Web Audio API
+- LocalStorage API
+
+---
+
+## Setup Instructions
+
+### 1. Download the project
+
+Clone the repository
+
+or download the ZIP and extract it.
+
+---
+
+### 2. Open the project
+
+No installation is required.
+
+Simply open:
+
+```
+INSIGHTGlass.html
+```
+
+using Google Chrome, Microsoft Edge, or Brave.
+
+---
+
+### 3. Allow Permissions
+
+When prompted:
+
+- Allow Camera Access
+- Allow Microphone Access
+
+---
+
+### 4. Enable AI Coaching (Optional)
+
+1. Create a Groq account.
+2. Generate an API Key.
+3. Open Settings inside the application.
+4. Paste your API Key.
+5. Save.
+
+---
+
+## Project Structure
+
+```
+InsightGlass/
+│
+├── INSIGHTGlass.html
+├── README.md
+└── Demo and screenshots/
+```
+
+---
+
+## Future Improvements
+
+- Weekly analytics dashboard
+- Cloud synchronization
+- Mobile support
+- Multiple user profiles
+- Advanced AI insights
+
+---
+
+## Author
+
+**Azeen Murtaza**
+ - SoftGrid Solutions Capstone Project
